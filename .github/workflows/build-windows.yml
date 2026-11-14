@@ -33,6 +33,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Host "mediapipe unavailable"; $global:LASTEXITCODE = 0 }
           .venv\Scripts\pip install faster-whisper
           if ($LASTEXITCODE -ne 0) { Write-Host "faster-whisper unavailable"; $global:LASTEXITCODE = 0 }
+          .venv\Scripts\pip install skia-python
+          if ($LASTEXITCODE -ne 0) { Write-Host "skia-python unavailable: Mage will draw with Pillow"; $global:LASTEXITCODE = 0 }
       - name: Build the app
         shell: pwsh
         run: ./build_desktop.ps1

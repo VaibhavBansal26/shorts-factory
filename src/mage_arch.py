@@ -29,11 +29,20 @@ def _mix(a, b, t):
     return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
 
 
+ICON_FOR = {"client": "smartphone", "gateway": "network", "lb": "share-2", "service": "server-cog", "worker": "cpu", "db": "database",
+            "cache": "zap", "queue": "layers", "search": "search", "cdn": "cloud", "storage": "hard-drive", "ml": "brain-circuit",
+            "external": "globe", "user": "user", "users": "users", "payment": "credit-card", "notification": "bell", "email": "mail",
+            "analytics": "activity", "auth": "lock", "monitor": "gauge", "cart": "shopping-cart", "inventory": "package",
+            "delivery": "truck", "server": "server", "web": "monitor", "laptop": "laptop", "stream": "radio", "pipeline": "workflow"}
+
+
 class Arch:
     """Mixin for Mage: needs self.font, self.mono, self.chip, self.acc, self.reveal_times."""
 
     # ------------------------------------------------------------------ component icons
-    def _icon(self, d, kind, cx, cy, s, col):
+    def _icon(self, d, kind, cx, cy, s, col, name=None):
+        if hasattr(d, "icon") and d.icon(name or ICON_FOR.get(kind, "server-cog"), cx, cy, 46 * s, col, 2.0):
+            return  # a Lucide icon drawn smoothly; otherwise fall through to the hand-drawn glyph
         w = max(2, int(3 * s))
         if kind == "client":
             d.rounded_rectangle((cx - 11 * s, cy - 17 * s, cx + 11 * s, cy + 17 * s), radius=4 * s, outline=col, width=w)
@@ -94,7 +103,7 @@ class Arch:
         n = len(layers)
         top, bottom = 360, 1330
         step = (bottom - top) / max(1, n - 1) if n > 1 else 0
-        pos, order = {}, []
+        pos, order, layers_icon = {}, [], {}
         for li, row in enumerate(layers):
             m = len(row)
             bw = min(240, (1000 - (m - 1) * 26) / m)
@@ -102,6 +111,8 @@ class Arch:
                 cx = 540 + (ni - (m - 1) / 2) * (bw + 26)
                 cy = top + li * step if n > 1 else 840
                 pos[nd.get("label", f"{li}-{ni}")] = (cx, cy, bw, nd.get("kind", "service"), li)
+                if nd.get("icon"):
+                    layers_icon[nd.get("label", f"{li}-{ni}")] = nd["icon"]
                 order.append(nd.get("label", f"{li}-{ni}"))
         rt = self.reveal_times(si, order, 0.06, 0.5)
         shown = {lb: _ease((t - rt[i]) / 0.45) for i, lb in enumerate(order)}
@@ -139,8 +150,11 @@ class Arch:
             s = 0.88 + 0.12 * min(1, a)
             hw, hh = bw * s / 2, 58 * s
             on = lb in lit
+            if on:
+                self._glow(d, cx, cy, hw + 70, self.acc, 0.22)
+            self._shadow(d, (cx - hw, cy - hh, cx + hw, cy + hh), 16, 18, 10, 130)
             d.rounded_rectangle((cx - hw, cy - hh, cx + hw, cy + hh), radius=16, fill=(24, 36, 78) if on else BOX, outline=(255, 255, 255) if on else col, width=4 if on else 3)
-            self._icon(d, kind, cx, cy - 16 * s, 0.9 * s, col)
+            self._icon(d, kind, cx, cy - 16 * s, 0.9 * s, col, layers_icon.get(lb))
             size = 26
             while self.font(size).getlength(lb) > bw - 18 and size > 15:
                 size -= 2
@@ -152,6 +166,7 @@ class Arch:
             pa, pb = pos[flow[i]], pos[flow[i + 1]]
             px = pa[0] + (pb[0] - pa[0]) * fr
             py = (pa[1] + 48) + ((pb[1] - 48) - (pa[1] + 48)) * fr
+            self._glow(d, px, py, 46, self.acc, 0.55)
             d.ellipse((px - 16, py - 16, px + 16, py + 16), fill=(*self.acc, 90))
             d.ellipse((px - 8, py - 8, px + 8, py + 8), fill=self.acc)
             d.line((pa[0], pa[1] + 48, pb[0], pb[1] - 48), fill=self.acc, width=5)

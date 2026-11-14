@@ -10,6 +10,7 @@ scene, one idea per scene, objects appearing as they are spoken, short mono chip
 """
 import hashlib
 import json
+import os
 import math
 import random
 import re
@@ -23,6 +24,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from . import music, seo, tts
 from .config import ROOT
 from .ff import FFMPEG
+from . import skdraw
 from .mage_arch import Arch
 from .mage_worlds import THEMES, Worlds
 from .render import _find_font
@@ -248,6 +250,17 @@ def mix(a, b, t):
     return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
 
 
+def _canvas(img):
+    """A smooth (Skia) canvas over `img` when available, else a plain Pillow one."""
+    if skdraw.available() and not os.environ.get("SF_NO_SKIA"):
+        return skdraw.SkDraw(img)
+    return ImageDraw.Draw(img, "RGBA")
+
+
+def _finish(d, img):
+    return d.to_pil() if hasattr(d, "to_pil") else img
+
+
 class Mage(Worlds, Arch):
     def __init__(self, cfg: dict, script: dict, timing: dict):
         self.cfg, self.script, self.timing = cfg, script, timing
@@ -342,7 +355,15 @@ class Mage(Worlds, Arch):
         if lg is not None:  # the channel mark hangs in the top-right corner and sways a little, like a mascot
             sw = 5 * math.sin(t * 1.6)
             d.line((W - 78, 88, W - 78 + sw, 138), fill=(90, 110, 160), width=3)
-            img.paste(lg, (int(W - 78 - 46 + sw), 136), lg)
+            (d.paste(lg, (int(W - 78 - 46 + sw), 136)) if hasattr(d, "paste") else img.paste(lg, (int(W - 78 - 46 + sw), 136), lg))
+
+    def _glow(self, d, x, y, r, color, a=0.5):
+        if hasattr(d, "glow"):
+            d.glow(x, y, r, color, a)
+
+    def _shadow(self, d, box, radius=16, blur=18, dy=10, a=140):
+        if hasattr(d, "shadow"):
+            d.shadow(box, radius, blur, dy, (0, 0, 0, a))
 
     def chip(self, d, text, cx, cy, tone=CYAN, size=26, a=1.0):
         if a <= 0:
@@ -351,6 +372,7 @@ class Mage(Worlds, Arch):
         tw = d.textlength(text.upper(), font=f)
         s = 0.9 + 0.1 * back(a)
         w, h = (tw + 40) * s, (size + 26) * s
+        self._shadow(d, (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), 8, 12, 6, 110)
         d.rounded_rectangle((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), radius=8, fill=BOX, outline=tone, width=2)
         d.text((cx, cy), text.upper(), font=f, fill=tone, anchor="mm")
 
@@ -359,6 +381,8 @@ class Mage(Worlds, Arch):
             return
         w, h = 700, 190
         off = int((1 - ease(a)) * 60)
+        self._glow(d, cx, cy + off, 330, self.acc, 0.16)
+        self._shadow(d, (cx - w / 2, cy - h / 2 + off, cx + w / 2, cy + h / 2 + off), 22, 24, 12, 150)
         d.rounded_rectangle((cx - w / 2, cy - h / 2 + off, cx + w / 2, cy + h / 2 + off), radius=22, fill=(12, 22, 54), outline=self.acc, width=3)
         d.text((cx, cy - 62 + off), term.get("kicker", "THIS IS CALLED"), font=self.mono(20), fill=MUTED, anchor="mm")
         d.text((cx, cy - 8 + off), term.get("name", ""), font=self.font(58), fill=self.acc, anchor="mm")
@@ -438,6 +462,7 @@ class Mage(Worlds, Arch):
                     ph = (t * (0.9 if not spike else 1.4) + k / cnt + rnd.random() * 0.05) % 1
                     px = x0 + (x1 - x0) * ph
                     off = (rnd.random() - 0.5) * (70 if spike and i == n - 2 else 0)
+                    self._glow(d, px, cy + off, 30, AMBER, 0.45)
                     d.rounded_rectangle((px - 18, cy + off - 9, px + 18, cy + off + 9), radius=4, fill=AMBER)
         for i, nd in enumerate(nodes):
             p = back((t - 0.05 - i * 0.25) / 0.45)
@@ -793,7 +818,7 @@ class Mage(Worlds, Arch):
         local, dur = t - ts["start"], ts["end"] - ts["start"]
         sc = self.scenes[si]
         img = self.bg.copy()
-        d = ImageDraw.Draw(img, "RGBA")
+        d = _canvas(img)
         self.chrome(d, sc.get("label", ""), img, local)
         fn = getattr(self, "d_" + sc.get("type", "steps"), self.d_steps)
         try:
@@ -813,7 +838,7 @@ class Mage(Worlds, Arch):
         if term:
             start = dur * 0.55
             self.term_card(d, term, W // 2, 1500, (local - start) / 0.45)
-        return img
+        return _finish(d, img)
 
     def frame(self, n):
         t = n / FPS
@@ -840,7 +865,7 @@ def make(cfg: dict, script: dict, music_choice: str = "auto", language: str = "h
     timing = tts.synthesize(voice_script, cfg, folder)
     voice, total = timing["audio"], timing["total"]
     full = {
-        "format": "mage", "style": script.get("style", "diagram"), "title": script["title"][:90], "description": script.get("description", ""), "tags": script.get("tags", []),
+        "format": "mage", "style": script.get("style", "diagram"), "theme": script.get("theme", "generic"), "title": script["title"][:90], "description": script.get("description", ""), "tags": script.get("tags", []),
         "music": music_choice, "series": script.get("series", ""), "storyboard": scenes,
         "channel_id": cfg["channel"].get("id", "main"),
         "source": {"name": "Original", "title": script["title"], "url": ""},
@@ -1147,7 +1172,7 @@ class News(Mage):
         local, dur = t - ts["start"], ts["end"] - ts["start"]
         sc = self.scenes[si]
         img = (self.bg_dark if self.tone(si) == "dark" else self.bg_paper).copy()
-        d = ImageDraw.Draw(img, "RGBA")
+        d = _canvas(img)
         fn = getattr(self, "d_" + sc.get("type", "points"), self.d_points)
         try:
             fn(d, img, local, dur, sc.get("data") or {}, si)
@@ -1156,7 +1181,7 @@ class News(Mage):
                 self._warned.add(si)
                 print(f"  scene {si + 1} ({sc.get('type')}) drawn without its card: {e}")
         self.captions(d, si, t)
-        return img
+        return _finish(d, img)
 
 
 def np_gradient(col, shade):

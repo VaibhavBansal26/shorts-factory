@@ -141,7 +141,7 @@ def healthz():
 @app.get("/api/status")
 def status():
     return jsonify(anthropic_key=have_key(), youtube_authorised=yt_ready(prefs.load()["channel"]),
-                   pexels_key=bool(os.getenv("PEXELS_API_KEY")), eleven_key=bool(os.getenv("ELEVENLABS_API_KEY")),
+                   pexels_key=bool(os.getenv("PEXELS_API_KEY")), eleven_key=bool(os.getenv("ELEVENLABS_API_KEY")), openai_key=bool(os.getenv("OPENAI_API_KEY")), pixabay_key=bool(os.getenv("PIXABAY_API_KEY")),
                    music_tracks=len(music.tracks(cfg)), library_clips=len(media.load_library()),
                    formats=[{"id": k, "label": v["label"], "blurb": v.get("blurb", ""), "theme": v.get("theme", "default"),
                              "accent": "#%02x%02x%02x" % v["accent"]} for k, v in formats.FORMATS.items()
@@ -259,7 +259,8 @@ def mage_build():
         return jsonify(error="write the storyboard first"), 400
     lang = b.get("language") if b.get("language") in ("hinglish", "en") else "hinglish"
     return jsonify(job=start_job(f"Mage: {script.get('title', 'reel')[:40]}",
-                                 lambda: mage.make(jc, script, b.get("music", "auto"), lang)[0].name))
+                                 lambda: mage.make(jc, script, b.get("music", "auto"), lang,
+                                                   b.get("visuals") if b.get("visuals") in ("auto", "footage", "ai", "off") else "auto")[0].name))
 
 
 @app.post("/api/studio/script")
@@ -565,7 +566,7 @@ def _set_env_file(key: str, value: str):
 def secrets():
     b = request.json or {}
     for field, env in (("anthropic_key", "ANTHROPIC_API_KEY"), ("pexels_key", "PEXELS_API_KEY"),
-                       ("eleven_key", "ELEVENLABS_API_KEY")):
+                       ("eleven_key", "ELEVENLABS_API_KEY"), ("openai_key", "OPENAI_API_KEY"), ("pixabay_key", "PIXABAY_API_KEY")):
         if b.get(field, "").strip():
             _set_env_file(env, b[field])
     return jsonify(ok=True)
@@ -650,7 +651,7 @@ def eleven_voices():
     q = request.args
     try:
         if q.get("scope") == "library":
-            params = {"page_size": 30, "language": q.get("language") or "en", "sort": "usage_character_count_7d"}
+            params = {"page_size": 30, "language": q.get("language") or "en", "sort": "usage_character_count_1y"}
             for k in ("gender", "accent", "search", "use_cases"):
                 if q.get(k):
                     params[k] = q[k]

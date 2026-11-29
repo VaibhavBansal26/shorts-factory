@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from . import music, seo, tts
 from .config import ROOT
 from .ff import FFMPEG
-from . import skdraw
+from . import mage_media, skdraw
 from .mage_arch import Arch
 from .mage_worlds import THEMES, Worlds
 from .render import _find_font
@@ -98,7 +98,11 @@ Every system-design video must contain exactly one "arch" scene that shows the c
 the idea has been built up (usually scene 5-7), and one scene on the main trade-off or failure mode. Use at most ONE "steps" scene in the whole video, use
 at least 4 different illustrated types, and never repeat a type back to back. Set `theme` to the kind of product (it changes the colours and
 the art on the title scene). Base every number and claim on the RESEARCH BRIEF you are given; label estimates as examples.
-Metadata: title (<=70 chars), description (2 sentences), up to 6 tags."""
+REAL-WORLD SHOTS: give most scenes a `shot` {search, image}. `search` = a 2-4 word stock-footage query for what a viewer would SEE in real
+life while that line is spoken (a night taxi on a wet city street, a packed cricket stadium at night, a hand holding a phone with a map, a busy
+warehouse, a server room with blinking lights, shoppers at a checkout, a crowd at a concert gate). Describe a physical scene, never a
+diagram or UI. `image` = one-sentence prompt for a photorealistic still of the same thing, used only if no clip is found. The real footage
+plays behind the diagram, so choose the shot that carries the meaning of the line. Metadata: title (<=70 chars), description (2 sentences), up to 6 tags."""
 
 TOOL = {
     "name": "submit_storyboard",
@@ -116,6 +120,7 @@ TOOL = {
                 "data": {"type": "object"},
                 "chips": {"type": "array", "items": {"type": "string"}},
                 "term": {"type": "object"},
+                "shot": {"type": "object", "properties": {"search": {"type": "string"}, "image": {"type": "string"}}},
             }, "required": ["say", "type", "data"]}},
         },
         "required": ["title", "scenes"],
@@ -217,7 +222,7 @@ def write_script(cfg: dict, topic: str, language: str = "hinglish", seconds: int
             if isinstance(s.get("scenes"), str):
                 s["scenes"] = _loads(s["scenes"])
             for sc in s["scenes"]:
-                for k in ("data", "term"):
+                for k in ("data", "term", "shot"):
                     if isinstance(sc.get(k), str):
                         sc[k] = _loads(sc[k])
             words = sum(len(sc["say"].split()) for sc in s["scenes"])
@@ -817,7 +822,12 @@ class Mage(Worlds, Arch):
         ts = self.timing["scenes"][si]
         local, dur = t - ts["start"], ts["end"] - ts["start"]
         sc = self.scenes[si]
-        img = self.bg.copy()
+        plate = getattr(self, "plates", {}).get(si)
+        if plate is not None:  # real footage / photo behind the drawing
+            raw = plate.frame(local)
+            img = mage_media.grade(raw, 0.30 + 0.30 * ease((local - 0.8) / 1.0)).convert("RGBA")
+        else:
+            img = self.bg.copy()
         d = _canvas(img)
         self.chrome(d, sc.get("label", ""), img, local)
         fn = getattr(self, "d_" + sc.get("type", "steps"), self.d_steps)
@@ -838,7 +848,11 @@ class Mage(Worlds, Arch):
         if term:
             start = dur * 0.55
             self.term_card(d, term, W // 2, 1500, (local - start) / 0.45)
-        return _finish(d, img)
+        out = _finish(d, img)
+        if plate is not None and local < 1.2:  # open on the real shot alone, then the drawing arrives over it
+            lead = ease((local - 0.5) / 0.6)
+            out = Image.blend(mage_media.grade(raw, 0.12).convert("RGB"), out.convert("RGB"), lead) if lead < 1 else out
+        return out
 
     def frame(self, n):
         t = n / FPS
@@ -851,7 +865,31 @@ class Mage(Worlds, Arch):
         return img
 
 
-def make(cfg: dict, script: dict, music_choice: str = "auto", language: str = "hinglish"):
+def _plates(scenes, timing, mode: str = "auto") -> dict:
+    """Find a real-world background for every scene that asks for one: stock clip first, then an AI still."""
+    plates, used = {}, set()
+    for i, sc in enumerate(scenes):
+        shot = sc.get("shot") if isinstance(sc.get("shot"), dict) else {}
+        dur = timing["scenes"][i]["end"] - timing["scenes"][i]["start"]
+        try:
+            hit = mage_media.footage(str(shot.get("search", "")), dur, used) if mode in ("auto", "footage") else None
+            if hit:
+                used.add(hit[1])
+                plates[i] = mage_media.Plate(hit[0], "video", dur)
+                print(f"  scene {i + 1}: stock footage for '{shot.get('search')}'")
+                continue
+            img = mage_media.ai_image(str(shot.get("image") or shot.get("search", ""))) if mode in ("auto", "ai") else None
+            if img:
+                plates[i] = mage_media.Plate(img, "image", dur)
+                print(f"  scene {i + 1}: generated image")
+        except Exception as e:
+            print(f"  scene {i + 1}: no real-world shot ({e})")
+    if not plates and any(sc.get("shot") for sc in scenes):
+        print("  no footage keys set: add a free Pexels key (and optionally an OpenAI key) in Setup for real-world visuals")
+    return plates
+
+
+def make(cfg: dict, script: dict, music_choice: str = "auto", language: str = "hinglish", visuals: str = "auto"):
     """Voice, draw and mux the reel. Returns (folder, script, video_path)."""
     scenes = [s for s in script["scenes"] if s.get("say", "").strip()]
     if len(scenes) < 3:
@@ -879,6 +917,8 @@ def make(cfg: dict, script: dict, music_choice: str = "auto", language: str = "h
     print(f"  music: {track.name if track else 'none'}")
 
     mg = (News if script.get("style") == "news" else Mage)(cfg, script, timing)
+    if script.get("style") != "news" and visuals in ("auto", "footage", "ai"):
+        mg.plates = _plates(scenes, timing, visuals)
     out = folder / "video.mp4"
     cmd = [FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
            "-i", str(voice)]
@@ -899,6 +939,8 @@ def make(cfg: dict, script: dict, music_choice: str = "auto", language: str = "h
     finally:
         enc.stdin.close()
         enc.wait()
+        for p in getattr(mg, "plates", {}).values():
+            p.close()
     if enc.returncode:
         raise RuntimeError("ffmpeg failed")
     print(f"  rendered {out.name} ({total:.0f}s)")

@@ -278,6 +278,8 @@ window.addEventListener('unhandledrejection',function(ev){show(String(ev.reason&
     <div class="card">
       <h2 style="margin-bottom:10px">2 · Build</h2>
       <label class="l">Music</label><select id="mgMusic"><option value="auto">Auto (EDM)</option><option value="none">No music</option></select>
+      <label class="l" style="margin-top:12px">Real-world visuals behind the scenes</label><select id="mgVis"><option value="auto" selected>Auto: stock footage if a key is set, else free AI photos</option><option value="footage">Stock footage only (Pexels or Pixabay key)</option><option value="ai">AI photos only</option><option value="off">Off: drawn diagrams only</option></select>
+      <p class="sub" style="margin:6px 0 0;font-size:12px">Free AI photos take about 45 seconds each (one per scene), so a reel can take several minutes longer the first time. They are saved and reused.</p>
       <p class="sub" style="margin:10px 0 0;font-size:12px">The voice and every frame are made on your device. Uses the channel selected in the sidebar for the handle shown in the header.</p>
       <p style="margin:16px 0 0"><button class="btn p" id="mgBuild" disabled>Build my reel</button></p>
     </div>
@@ -634,7 +636,7 @@ $('#mgWrite').onclick=async()=>{const b=$('#mgWrite');b.disabled=true;b.textCont
   try{const r=await post('/api/mage/script',{topic:$('#mgTopic').value,style:$('#mgStyle').value,notes:$('#mgNotes').value,language:$('#mgLang').value,seconds:+$('#mgLen').value});pollJobs();MG=await waitJob(r.job);mgRender();if(MG.mock)toast('No Claude key yet, showing an example storyboard')}catch(e){toast(e.message,1)}
   b.disabled=false;b.textContent='Write storyboard'};
 $('#mgBuild').onclick=async()=>{MG.title=$('#mgTitle').value||MG.title;$$('#mgScript textarea').forEach(t=>{MG.scenes[+t.dataset.m].say=t.value});
-  try{await post('/api/mage/build',{script:MG,language:$('#mgLang').value,music:$('#mgMusic').value});toast('Building your reel…');pollJobs()}catch(e){toast(e.message,1)}};
+  try{await post('/api/mage/build',{script:MG,language:$('#mgLang').value,music:$('#mgMusic').value,visuals:$('#mgVis').value});toast('Building your reel…');pollJobs()}catch(e){toast(e.message,1)}};
 async function loadStudio(){const m=await api('/api/music');$('#stMusic').innerHTML='<option value="auto">Auto (EDM)</option><option value="none">No music</option>'+m.map(t=>`<option value="${esc(t.name)}">${esc(t.mood)} · ${esc(t.name)}</option>`).join('')}
 $('#stWrite').onclick=async()=>{const b=$('#stWrite');b.disabled=true;b.textContent='Writing…';
   try{ST=await post('/api/studio/script',{topic:$('#stTopic').value,avoid:ST?ST.title:''});stRender();if(ST.mock)toast('No Claude key yet, showing an example script')}catch(e){toast(e.message,1)}
@@ -781,7 +783,11 @@ function renderSetup(){
      <div class="row" style="margin-top:12px"><div class="grow"><label class="l">Or paste a voice ID</label><input id="elId" placeholder="e.g. 21m00Tcm4TlvDq8ikWAM"></div><div><label class="l">&nbsp;</label><button class="btn" id="elCheck">Check voice</button></div></div>
      <div id="elOne" style="margin-top:8px"></div>`:''}`)+
    st(S.music_tracks>0,8,'Background music',`<p>${S.music_tracks} track(s). Your EDM tracks are used by default.</p><button class="btn" onclick="go('assets')">Manage music</button>`)+
-   st(S.pexels_key,9,'Stock video (optional)',`<p>A free Pexels key (pexels.com/api) lets faceless reels use portrait b-roll.</p>
+   st(S.pixabay_key,11,'Pixabay footage (optional)',`<p>Free alternative to Pexels (pixabay.com/api/docs): real video clips behind Mage scenes. Without any footage key, Mage makes free AI photos instead.</p>
+     <div class="row"><div class="grow"><input id="pbKey" type="password" placeholder="${S.pixabay_key?'Key saved. Paste a new one to replace it':'Pixabay API key'}"></div><div><button class="btn p" id="savePb">Save key</button></div></div>`);
+   st(S.openai_key,10,'AI images for Mage (optional)',`<p>When no stock clip fits a scene, Mage can make a photo-style image with OpenAI (about 4 cents each). Leave empty to use stock footage only.</p>
+     <div class="row"><div class="grow"><input id="oaKey" type="password" placeholder="${S.openai_key?'Key saved. Paste a new one to replace it':'OpenAI API key'}"></div><div><button class="btn p" id="saveOa">Save key</button></div></div>`);
+   st(S.pexels_key,9,'Stock video (optional)',`<p>A free Pexels key (pexels.com/api) gives faceless reels portrait b-roll and puts real-world footage behind Mage scenes (a taxi on a street, a packed stadium).</p>
      <div class="row"><div class="grow"><input id="pxKey" type="password" placeholder="${S.pexels_key?'Key saved. Paste a new one to replace it':'Pexels API key'}"></div><div><button class="btn p" id="savePx">Save key</button></div></div>`);
   $('#saveEl').onclick=async()=>{if(!$('#elKey').value.trim())return;await post('/api/secrets',{eleven_key:$('#elKey').value});toast('ElevenLabs key saved');loadStatus().then(renderSetup)};
 
@@ -803,6 +809,8 @@ function renderSetup(){
     $('#elCheck').onclick=async()=>{try{const r=await api('/api/eleven/check?id='+encodeURIComponent($('#elId').value.trim()));$('#elOne').innerHTML=vrow(r.voice);wire($('#elOne'))}catch(e){toast(e.message,1)}};
     $('#elReset').onclick=async()=>{await post('/api/voice',{eleven_male:'',eleven_female:''});ELC.male=ELC.female='';showChosen();toast('Back to automatic voices')};
   }
+  $('#savePb').onclick=async()=>{if(!$('#pbKey').value.trim())return;await post('/api/secrets',{pixabay_key:$('#pbKey').value});toast('Pixabay key saved');loadStatus().then(renderSetup)};
+  $('#saveOa').onclick=async()=>{if(!$('#oaKey').value.trim())return;await post('/api/secrets',{openai_key:$('#oaKey').value});toast('OpenAI key saved');loadStatus().then(renderSetup)};
   $('#savePx').onclick=async()=>{if(!$('#pxKey').value.trim())return;await post('/api/secrets',{pexels_key:$('#pxKey').value});toast('Pexels key saved');loadStatus().then(renderSetup)};
   $('#narr').value=S.narrator;$('#narr').onchange=()=>post('/api/voice',{narrator:$('#narr').value}).then(()=>loadStatus()).then(()=>toast('Saved'));
   $('#addCh').onclick=async()=>{try{await post('/api/channels',{name:$('#nchName').value,handle:$('#nchHandle').value});toast('Channel added');await loadStatus();renderSetup()}catch(e){toast(e.message,1)}};

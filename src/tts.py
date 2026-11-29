@@ -67,7 +67,7 @@ def eleven_voice_id(cfg: dict, accent: str, gender: str) -> str:
     key = f"{accent}_{gender}"
     if key not in got:
         r = requests.get(f"{ELEVEN}/shared-voices", headers={"xi-api-key": eleven_key()}, timeout=30,
-                         params={"page_size": 5, "gender": gender, "language": "en", "sort": "usage_character_count_7d",
+                         params={"page_size": 5, "gender": gender, "language": "en", "sort": "usage_character_count_1y",
                                  "accent": (cfg.get("eleven_accents") or {}).get(accent, accent)})
         r.raise_for_status()
         voices = r.json().get("voices", [])

@@ -784,9 +784,9 @@ function renderSetup(){
      <div id="elOne" style="margin-top:8px"></div>`:''}`)+
    st(S.music_tracks>0,8,'Background music',`<p>${S.music_tracks} track(s). Your EDM tracks are used by default.</p><button class="btn" onclick="go('assets')">Manage music</button>`)+
    st(S.pixabay_key,11,'Pixabay footage (optional)',`<p>Free alternative to Pexels (pixabay.com/api/docs): real video clips behind Mage scenes. Without any footage key, Mage makes free AI photos instead.</p>
-     <div class="row"><div class="grow"><input id="pbKey" type="password" placeholder="${S.pixabay_key?'Key saved. Paste a new one to replace it':'Pixabay API key'}"></div><div><button class="btn p" id="savePb">Save key</button></div></div>`);
+     <div class="row"><div class="grow"><input id="pbKey" type="password" placeholder="${S.pixabay_key?'Key saved. Paste a new one to replace it':'Pixabay API key'}"></div><div><button class="btn p" id="savePb">Save key</button></div></div>`)+
    st(S.openai_key,10,'AI images for Mage (optional)',`<p>When no stock clip fits a scene, Mage can make a photo-style image with OpenAI (about 4 cents each). Leave empty to use stock footage only.</p>
-     <div class="row"><div class="grow"><input id="oaKey" type="password" placeholder="${S.openai_key?'Key saved. Paste a new one to replace it':'OpenAI API key'}"></div><div><button class="btn p" id="saveOa">Save key</button></div></div>`);
+     <div class="row"><div class="grow"><input id="oaKey" type="password" placeholder="${S.openai_key?'Key saved. Paste a new one to replace it':'OpenAI API key'}"></div><div><button class="btn p" id="saveOa">Save key</button></div></div>`)+
    st(S.pexels_key,9,'Stock video (optional)',`<p>A free Pexels key (pexels.com/api) gives faceless reels portrait b-roll and puts real-world footage behind Mage scenes (a taxi on a street, a packed stadium).</p>
      <div class="row"><div class="grow"><input id="pxKey" type="password" placeholder="${S.pexels_key?'Key saved. Paste a new one to replace it':'Pexels API key'}"></div><div><button class="btn p" id="savePx">Save key</button></div></div>`);
   $('#saveEl').onclick=async()=>{if(!$('#elKey').value.trim())return;await post('/api/secrets',{eleven_key:$('#elKey').value});toast('ElevenLabs key saved');loadStatus().then(renderSetup)};
